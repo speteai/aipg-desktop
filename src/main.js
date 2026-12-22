@@ -2601,6 +2601,7 @@ async function fillImgModels() {
   const sel = $("#imgmodel"), keep = sel.value || get("aipg_imgmodel") || "";
   try {
     const r = await fetch(API + "/status/models", { headers: { "Accept": "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const list = await r.json();
     const imgs = (Array.isArray(list) ? list : []).filter((m) => m.type === "image");
     IMG_CAPS = Object.fromEntries(imgs.filter((m) => Array.isArray(m.capabilities) && m.capabilities.length).map((m) => [m.name, m.capabilities]));
@@ -2611,7 +2612,10 @@ async function fillImgModels() {
         }).join("")
       : '<option value="">(no image models online)</option>';
     if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
-  } catch (e) { sel.innerHTML = '<option value="">(could not load)</option>'; }
+  } catch (e) {
+    // out of reach for a moment: keep the list and the choice that are already there
+    if (![...sel.options].some((o) => o.value)) sel.innerHTML = '<option value="">(could not load)</option>';
+  }
 }
 
 function fileToDataURL(f) {
