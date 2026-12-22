@@ -1927,6 +1927,8 @@ function loadCurrentChat() {
   $("#chatweb").checked = !!STORE.web;
   applyLocalOnly(c);
   renderMessages();
+  const back = CHAT_BACK.get(c.id);
+  if (back) { CHAT_BACK.delete(c.id); fillBack(back); }
 }
 // A "Local only" chat can use local models only; the grid choice is locked.
 function applyLocalOnly(c) {
@@ -2112,20 +2114,24 @@ async function askOnce(src, model, messages, maxTokens, signal) {
 }
 // Who gives the second opinion: another grid model that is online (fastest
 // first), else a model on this computer, else the same model once more.
-async function pickChecker(used) {
+// `need`: tokens the check takes; a model with a smaller context would refuse it.
+async function pickChecker(used, need) {
   let list = [];
   try {
     const r = await fetch(API + "/status/models", { headers: { "Accept": "application/json" } });
     const d = await r.json(); list = Array.isArray(d) ? d : [];
   } catch (e) {}
-  const others = list.filter((m) => m.type === "text" && (m.count || 0) > 0 && m.name !== used)
+  const online = list.filter((m) => m.type === "text" && (m.count || 0) > 0 && m.name !== used)
     .sort((a, b) => (b.tokens_per_s || 0) - (a.tokens_per_s || 0));
+  const others = online.filter((m) => !m.max_context_length || m.max_context_length >= need);
+  const small = online.length > 0 && !others.length;
   if (others.length && used) return { src: "grid", model: others[0].name, kind: "other" };
   let local = [];
   try { local = await invoke("ollama_models"); } catch (e) {}
   if (local.length) return { src: "local", model: local[0], kind: "local" };
   if (others.length) return { src: "grid", model: others[0].name, kind: "unknown" };
-  return used ? { src: "grid", model: used, kind: "same" } : null;
+  if (used) return { src: "grid", model: used, kind: "same", small };
+  throw new Error(small ? "No other model that is online has room for this chat." : "No second model is online right now.");
 }
 // Worker names for finished requests, as far as the public job feed shows them.
 async function workersFor(reqs) {
@@ -2164,15 +2170,21 @@ async function crossCheck(c, m) {
   try {
     // the model that really answered; "auto" alone does not say which one it was
     const used = m.used || (m.model && m.model !== "auto" ? m.model : "");
-    const pick = await pickChecker(used);
-    if (!pick) throw new Error("No second model is online right now.");
+    const cap = STORE.cap | 0;
+    let kept = cap > 0 ? prior.slice(-cap) : prior;
+    while (kept.length > 1 && kept[0].role !== "user") kept = kept.slice(1);
+    // Room for the question asked again, and for the comparison of both answers.
+    // Three characters per token is on the safe side for most languages.
+    const size = (x) => String(x.content || "").length;
+    const need = Math.ceil(Math.max(
+      kept.reduce((n, x) => n + size(x), 0) / 3 + 2048,
+      (Math.min(size(question), 6000) + 2 * Math.min(size(m), 6000) + 800) / 3 + 1024));
+    const pick = await pickChecker(used, need);
     // same protection as the chat itself, without asking again
     const mask = pick.src === "grid" && protectMode() !== "off" ? Privacy.makeMask(PRIV_ACK[c.id]) : null;
     const hide = (t) => (mask ? mask.apply(t) : t), show = (t) => (mask ? mask.restore(t) : t);
     const note = () => (mask && mask.count ? [{ role: "system", content: Privacy.NOTE }] : []);
-    let ctx = prior.map((x) => ({ role: x.role === "user" ? "user" : "assistant", content: hide(x.content) }));
-    const cap = STORE.cap | 0; if (cap > 0 && ctx.length > cap) ctx = ctx.slice(-cap);
-    while (ctx.length > 1 && ctx[0].role !== "user") ctx.shift();
+    const ctx = kept.map((x) => ({ role: x.role === "user" ? "user" : "assistant", content: hide(x.content) }));
     const second = await askOnce(pick.src, pick.model, [...note(), ...ctx], 2048);
     if (!second.text) throw new Error(`${pick.model} returned no answer.`);
     const cut = (t) => (t.length > 6000 ? t.slice(0, 6000) + "\n[…cut]" : t);
@@ -2194,7 +2206,7 @@ async function crossCheck(c, m) {
       const g = pick.src === "grid" ? await workersFor([first, second]) : [(await workersFor([first]))[0], ""];
       w1 = w1 || g[0]; w2 = w2 || g[1];
     }
-    m.check = { verdict: v.verdict, note: show(v.note), answer: show(second.text), model: second.model || pick.model, src: pick.src, kind: pick.kind, w1, w2, at: Date.now() };
+    m.check = { verdict: v.verdict, note: show(v.note), answer: show(second.text), model: second.model || pick.model, src: pick.src, kind: pick.kind, small: !!pick.small, w1, w2, at: Date.now() };
   } catch (e) {
     m.check = { verdict: "failed", note: emsg(e), at: Date.now() };
   }
@@ -2222,7 +2234,7 @@ function addCheck(el, c, m) {
   } else {
     box.classList.add(k.verdict);
     const head = document.createElement("div"); head.className = "mcheck-head";
-    head.textContent = k.verdict === "agree" ? "✓ Cross-check: a second model agrees"
+    head.textContent = k.verdict === "agree" ? (k.kind === "same" ? "✓ Cross-check: the same model gave the same answer again" : "✓ Cross-check: a second model agrees")
       : k.verdict === "differ" ? "⚠ Cross-check: the second answer differs"
       : k.verdict === "unsure" ? "? Cross-check: no clear result"
       : "Cross-check failed";
@@ -2231,7 +2243,9 @@ function addCheck(el, c, m) {
       const p = document.createElement("div"); p.className = "mcheck-note"; p.textContent = k.note; box.appendChild(p);
     } else {
       const meta = ["checked with " + k.model + (k.src === "local" ? " on this computer" : "")];
-      if (k.kind === "same") meta.push("the same model was asked again, no other was online");
+      if (k.kind === "same") meta.push(k.small
+        ? "the same model was asked again, no other model online has room for this chat"
+        : "the same model was asked again, no other was online");
       if (k.kind === "unknown") meta.push("it is not known which model gave the first answer");
       if (k.w1 && k.w2) meta.push(k.w1 === k.w2 ? `⚠ both answers came from the same worker (${k.w1}), so this check is weak` : `workers ${k.w1} and ${k.w2}`);
       else if (k.src === "grid") meta.push("workers not shown by the grid");
@@ -2363,6 +2377,25 @@ async function attachFiles(files) {
   renderAtt();
 }
 
+// A message that got no answer is taken out of the chat again. Its text and files
+// go back into the input box, so nothing has to be typed or attached twice.
+const CHAT_BACK = new Map(); // chat id -> { typed, att }, for a chat that is not on screen
+function fillBack(b) {
+  const ta = $("#chattext"), now = ta.value.trim();
+  // something new may have been typed while the request was running: keep both
+  ta.value = [b.typed, now].filter(Boolean).join("\n\n");
+  CHAT_ATT = [...b.att, ...CHAT_ATT]; renderAtt();
+  ta.dispatchEvent(new Event("input"));
+}
+function giveBack(c, typed, att, bubbles) {
+  bubbles.forEach((el) => el.classList.add("unsent"));
+  const cur = curChat();
+  if (cur && cur.id === c.id) { fillBack({ typed, att }); return; }
+  if (!STORE.chats.includes(c)) return; // deleted in the meantime
+  CHAT_BACK.set(c.id, { typed, att });
+  toast(`No answer in “${c.title}”. Your message is waiting in that chat's input box.`);
+}
+
 async function chatSend() {
   if (CHAT_BUSY) return; // Enter while an answer is still coming in
   CHAT_BUSY = true;
@@ -2389,6 +2422,7 @@ async function chatSendRun() {
   }
   c.src = src; c.model = model;
 
+  $$("#chatlog .unsent").forEach((el) => el.remove()); // the failed attempt before this one
   ta.value = ""; ta.style.height = "auto";
   CHAT_ATT = []; renderAtt();
   const um = { role: "user", content: text };
@@ -2397,12 +2431,13 @@ async function chatSendRun() {
     if (docs.length) um.files = docs.map((d) => ({ name: d.name, chars: d.text.length }));
     if (pics.length) um.images = pics.map((p) => p.url);
   }
-  addMsg("user", att.length ? typed : text, null, um);
+  const mine = addMsg("user", att.length ? typed : text, null, um).parentElement;
   c.msgs.push(um);
   if (!c.title || c.title === "New chat") { c.title = (typed || att[0].name).slice(0, 40); renderChatList(); }
   const label = src === "grid" ? model : "local · " + model;
   const body = addMsg("bot", "▍", label);
   CHAT_LIVE = { id: c.id, el: body.parentElement };
+  const unsend = () => { c.msgs.pop(); giveBack(c, typed, att, [mine, body.parentElement]); };
   storePersist();
 
   $("#chatsend").style.display = "none"; $("#chatstop").style.display = "";
@@ -2416,7 +2451,7 @@ async function chatSendRun() {
     try { web = await webContext(c, typed || text, src, model, (t) => { body.textContent = t; }, CHAT_ABORT.signal); }
     catch (e) { if (!(CHAT_ABORT && CHAT_ABORT.signal.aborted)) toast("Web search failed: " + emsg(e)); }
     if (CHAT_ABORT.signal.aborted) {
-      body.textContent = "…[stopped]"; c.msgs.pop();
+      body.textContent = "…[stopped]"; unsend();
       $("#chatsend").style.display = ""; $("#chatstop").style.display = "none"; CHAT_ABORT = null; storePersist();
       return;
     }
@@ -2457,8 +2492,8 @@ async function chatSendRun() {
       addCouncil(body.parentElement, reply);
       if (reply.web) addSources(body.parentElement, reply.web);
     } catch (e) {
-      if (e.name === "AbortError") { body.textContent = "…[stopped]"; c.msgs.pop(); }
-      else { body.textContent = "⚠ " + emsg(e); c.msgs.pop(); }
+      body.textContent = e.name === "AbortError" ? "…[stopped]" : "⚠ " + emsg(e);
+      unsend();
     } finally {
       $("#chatsend").style.display = ""; $("#chatstop").style.display = "none"; CHAT_ABORT = null;
       storePersist(); $("#chatlog").scrollTop = 1e9;
@@ -2500,7 +2535,7 @@ async function chatSendRun() {
     c.updated = Date.now();
   } catch (e) {
     if (e.name === "AbortError") { acc = shown(acc); body.textContent = acc + " …[stopped]"; c.msgs.push({ role: "assistant", content: acc, model: label }); }
-    else { body.textContent = "⚠ " + emsg(e); c.msgs.pop(); }
+    else { body.textContent = "⚠ " + emsg(e); unsend(); }
   } finally {
     $("#chatsend").style.display = ""; $("#chatstop").style.display = "none"; CHAT_ABORT = null;
     storePersist();
@@ -2561,12 +2596,14 @@ let IMG_WIRED = false, IMG_ABORT = null, IMG_SOURCE = "", IMG_TICK = null;
 const IMG_CACHE = {}; // gallery id -> data URL
 function imgMode() { const r = document.querySelector('input[name=imgmode]:checked'); return r ? r.value : "txt2img"; }
 
+let IMG_CAPS = {}; // image model -> what it can do, as far as the grid says ("txt2img", "img2img")
 async function fillImgModels() {
   const sel = $("#imgmodel"), keep = sel.value || get("aipg_imgmodel") || "";
   try {
     const r = await fetch(API + "/status/models", { headers: { "Accept": "application/json" } });
     const list = await r.json();
     const imgs = (Array.isArray(list) ? list : []).filter((m) => m.type === "image");
+    IMG_CAPS = Object.fromEntries(imgs.filter((m) => Array.isArray(m.capabilities) && m.capabilities.length).map((m) => [m.name, m.capabilities]));
     sel.innerHTML = imgs.length
       ? imgs.map((m) => {
           const lat = m.avg_latency_s ? ` · ~${Math.round(m.avg_latency_s)} s` : "";
@@ -2607,6 +2644,46 @@ function imgBusy(on) {
   if (!on) { clearInterval(IMG_TICK); IMG_TICK = null; $("#imgbar").style.display = "none"; }
 }
 
+// What the account can spend right now, or null when it cannot be read.
+async function spendableNow() {
+  try {
+    const v = (await api("/account/credits")).total_spendable_usd;
+    return v == null || !isFinite(Number(v)) ? null : Number(v);
+  } catch (e) { return null; }
+}
+// List price per image, by lower-case model name.
+async function imagePrices() {
+  try {
+    const book = (await api("/pricing", false)).price_book || {};
+    return Object.fromEntries((book.models || []).filter((m) => m.rates && m.rates.per_image_usd != null)
+      .map((m) => [String(m.model).toLowerCase(), Number(m.rates.per_image_usd)]));
+  } catch (e) { return {}; }
+}
+// The grid took the request but delivered no picture. Says whether the credit
+// changed, and offers the other image models; nothing is sent without a click.
+async function imgFailed(e, model, mode, before) {
+  clearInterval(IMG_TICK); IMG_TICK = null;
+  const why = `⚠ ${model} delivered no image (${emsg(e)}).`;
+  $("#imgmsg").textContent = why + " Checking your credit…";
+  const [after, prices] = await Promise.all([spendableNow(), imagePrices(), fillImgModels()]);
+  const diff = before != null && after != null ? before - after : null;
+  const bill = diff == null ? "Whether this attempt was charged could not be checked."
+    : diff > 0.0000005 ? `Your credit dropped by ${money(diff)} during this attempt.`
+    : "Your credit has not changed.";
+  $("#imgmsg").textContent = `${why} ${bill}`;
+  const box = $("#imgretry"), names = [...$("#imgmodel").options].map((o) => o.value).filter(Boolean);
+  const offer = (name, label) => {
+    const p = prices[name.toLowerCase()];
+    const b = document.createElement("button"); b.className = "btn";
+    b.textContent = label + (p != null ? ` · ${money(p)} per image` : "");
+    b.onclick = () => { $("#imgmodel").value = name; imgGenerate(); };
+    box.appendChild(b);
+  };
+  if (names.includes(model)) offer(model, "Try again");
+  names.filter((n) => n !== model && (IMG_CAPS[n] || [mode]).includes(mode)).forEach((n) => offer(n, "Use " + n));
+  box.style.display = box.childElementCount ? "" : "none";
+}
+
 let IMG_RUNNING = false;
 async function imgGenerate() {
   if (IMG_RUNNING) return; // Ctrl+Enter while a picture is being made
@@ -2634,8 +2711,10 @@ async function imgGenerateRun() {
   }
   set("aipg_imgmodel", model); set("aipg_imgsize", size);
 
+  $("#imgretry").innerHTML = ""; $("#imgretry").style.display = "none";
   IMG_ABORT = new AbortController();
   imgBusy(true);
+  const before = await spendableNow();
   const t0 = Date.now(); let pct = null;
   const paint = () => {
     const s = Math.round((Date.now() - t0) / 1000);
@@ -2655,16 +2734,22 @@ async function imgGenerateRun() {
 
   try {
     const r = await fetch(API + "/images/generations", {
-      method: "POST", headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
+      method: "POST", headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify(payload), signal: IMG_ABORT.signal,
-    });
-    const d = await r.json();
-    if (!r.ok) throw new Error((d && d.detail && (typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail))) || ("HTTP " + r.status));
-    const items = (d.data || []).map((it) => ({
+    }).catch((e) => { if (e.name !== "AbortError") e.noImage = true; throw e; });
+    // an error page of the proxy in front of the grid is not always JSON
+    let d = null; try { d = await r.json(); } catch (e) { if (e.name === "AbortError") throw e; }
+    if (!r.ok) {
+      const detail = d && d.detail ? (typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail)) : "";
+      const err = new Error(`HTTP ${r.status}${detail ? ": " + detail.replace(/\.$/, "") : ""}`);
+      err.noImage = r.status >= 500 || r.status === 404; // the worker failed, or the model went offline
+      throw err;
+    }
+    const items = ((d && d.data) || []).map((it) => ({
       src: it.url ? it.url : (it.b64_json ? "data:image/png;base64," + it.b64_json : ""),
       revised: it.revised_prompt || "",
     })).filter((x) => x.src);
-    if (!items.length) throw new Error("No image data in the response.");
+    if (!items.length) throw Object.assign(new Error("no image data in the response"), { noImage: true });
     const secs = Math.round((Date.now() - t0) / 1000);
     let saved = 0;
     for (const it of items) {
@@ -2677,7 +2762,8 @@ async function imgGenerateRun() {
     $("#imgmsg").textContent = `Done in ${secs} s` + (saved ? ` · ${saved} saved to the gallery` : "");
     if (saved) await renderGallery();
   } catch (e) {
-    $("#imgmsg").textContent = e.name === "AbortError" ? "Cancelled." : "⚠ " + emsg(e);
+    if (e.noImage) await imgFailed(e, model, mode, before);
+    else $("#imgmsg").textContent = e.name === "AbortError" ? "Cancelled." : "⚠ " + emsg(e);
   } finally { IMG_ABORT = null; imgBusy(false); }
 }
 

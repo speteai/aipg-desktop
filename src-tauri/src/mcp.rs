@@ -1030,10 +1030,80 @@ async fn spendable(ctx: &Ctx) -> Option<f64> {
     x.as_f64().or_else(|| x.as_str().and_then(|s| s.trim().parse().ok()))
 }
 
+/// The worker or the way to it failed, as opposed to a request the grid refused.
+fn worker_failed(err: &str) -> bool {
+    let low = err.to_lowercase();
+    ["timeout", "timed out", "(http 500)", "(http 502)", "(http 503)", "(http 504)", "(http 520)", "(http 524)", "broke off"]
+        .iter()
+        .any(|k| low.contains(k))
+}
+
 /// A request failed. The grid may have billed it all the same (a job that
 /// timed out on the worker, for instance), so compare the balance with what
 /// it was before, book the difference and say so.
 async fn settle_failed(ctx: &Ctx, reserved: f64, day: u64, before: Option<f64>, flight: &Flight, err: String) -> String {
+    let (charged, compared) = book_failed(ctx, reserved, day, before, flight, &err).await;
+    let mut out = err;
+    let low = out.to_lowercase();
+    if low.contains("timeout") || low.contains("timed out") || low.contains("(http 504)") || low.contains("(http 502)") || low.contains("(http 503)") || low.contains("(http 524)") || low.contains("broke off") {
+        out.push_str(" The worker may still have been loading the model into memory (a cold start can take a minute); one retry usually succeeds.");
+    }
+    out.push_str(&billed_note(charged, compared));
+    out
+}
+
+fn billed_note(charged: f64, compared: bool) -> String {
+    if charged <= 0.0 {
+        return String::new();
+    }
+    if !compared {
+        return format!(
+            " The account balance could not be read, so it is not known whether this attempt was billed; to be safe, {} is counted in today's spending by assistants.",
+            money(charged)
+        );
+    }
+    format!(
+        " The account balance dropped by {} during this attempt, so it was billed; it is counted in today's spending by assistants.",
+        money(charged)
+    )
+}
+
+/// The same for images. An image worker that fails can keep failing for
+/// hours while other image models work, so name those instead of advising a retry.
+/// The choice stays with the caller: the models differ in price.
+#[allow(clippy::too_many_arguments)]
+async fn settle_failed_image(ctx: &Ctx, reserved: f64, day: u64, before: Option<f64>, flight: &Flight, err: String, model: &str, book: &Value) -> String {
+    let (charged, compared) = book_failed(ctx, reserved, day, before, flight, &err).await;
+    let mut out = err;
+    if worker_failed(&out) {
+        let others: Vec<String> = status_models(ctx)
+            .await
+            .iter()
+            .filter(|m| m["type"] == "image" && m["count"].as_u64() != Some(0))
+            .filter_map(|m| m["name"].as_str())
+            .filter(|n| *n != model)
+            .map(|n| match book_rates(book, n).and_then(|r| r["per_image_usd"].as_f64()) {
+                Some(p) => format!("{n} ({} per image)", money(p)),
+                None => n.to_string(),
+            })
+            .collect();
+        out.push_str(&format!(" The worker for {model} delivered no image."));
+        if others.is_empty() {
+            out.push_str(" No other image model is online right now; try again later.");
+        } else {
+            out.push_str(&format!(" Other image models online: {}. To use one, call again with `model` set to its name.", others.join(", ")));
+        }
+        if charged <= 0.0 && compared {
+            out.push_str(" The account balance has not changed.");
+        }
+    }
+    out.push_str(&billed_note(charged, compared));
+    out
+}
+
+/// Books what a failed request cost. Returns the amount, and whether the
+/// balance could be read before and after.
+async fn book_failed(ctx: &Ctx, reserved: f64, day: u64, before: Option<f64>, flight: &Flight, err: &str) -> (f64, bool) {
     let _ = flight; // kept in the signature: the request stays "in flight" until it is settled
     let after = spendable(ctx).await;
     // a failure of the kind the grid bills all the same (the job ran, the answer never arrived)
@@ -1057,18 +1127,7 @@ async fn settle_failed(ctx: &Ctx, reserved: f64, day: u64, before: Option<f64>, 
         charged = charged.min(reserved);
     }
     ctx.settle(reserved, day, charged, charged > 0.0);
-    let mut out = err;
-    let low = out.to_lowercase();
-    if low.contains("timeout") || low.contains("timed out") || low.contains("(http 504)") || low.contains("(http 502)") || low.contains("(http 503)") || low.contains("(http 524)") || low.contains("broke off") {
-        out.push_str(" The worker may still have been loading the model into memory (a cold start can take a minute); one retry usually succeeds.");
-    }
-    if charged > 0.0 {
-        out.push_str(&format!(
-            " The account balance dropped by {} during this attempt, so it was billed; it is counted in today's spending by assistants.",
-            money(charged)
-        ));
-    }
-    out
+    (charged, before.is_some() && after.is_some())
 }
 
 async fn grid_chat(ctx: &Ctx, args: &Value) -> Result<Vec<Value>, String> {
@@ -1912,7 +1971,8 @@ async fn grid_generate_image(ctx: &Ctx, args: &Value) -> Result<Vec<Value>, Stri
                 .to_string()
         }
     };
-    let per_image = book_rates(&price_book(ctx).await, &model).and_then(|r| r["per_image_usd"].as_f64());
+    let book = price_book(ctx).await;
+    let per_image = book_rates(&book, &model).and_then(|r| r["per_image_usd"].as_f64());
     let reserved = ctx.reserve(per_image.map(|p| p * n as f64))?;
     let day = utc_day();
     let flight = Flight::begin();
@@ -1921,7 +1981,7 @@ async fn grid_generate_image(ctx: &Ctx, args: &Value) -> Result<Vec<Value>, Stri
     let d = match post_json(ctx, "/images/generations", &body, 900).await {
         Ok(d) => d,
         Err(err) => {
-            return Err(settle_failed(ctx, reserved, day, credit_before, &flight, err).await);
+            return Err(settle_failed_image(ctx, reserved, day, credit_before, &flight, err, &model, &book).await);
         }
     };
     let items = d["data"].as_array().cloned().unwrap_or_default();

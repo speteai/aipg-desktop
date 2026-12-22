@@ -453,6 +453,8 @@ details.adv > h2.sec:first-of-type{margin-top:var(--s2)}
 .msg.user::before{content:"You";color:var(--acc)}
 
 .msg.bot{align-self:stretch;background:none;border:0;border-left:2px solid var(--bd)}
+.msg.user.unsent{opacity:.55}
+.msg.user.unsent::before{content:"You · not answered, back in the input box"}
 .msg.bot::before{content:"Reply"}
 .msg .mname{display:inline;margin:0 0 0 10px;
   font:var(--t-micro)/1.6 var(--mono);letter-spacing:.02em;color:var(--faint)}
