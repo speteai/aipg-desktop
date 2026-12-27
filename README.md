@@ -125,6 +125,9 @@ Chat works right away — running a worker is optional and needs an API key.
   cost beforehand, a worker-status tool reports your workers and recent log errors, and
   you can set a **daily spending limit** for assistants. Tool descriptions warn that
   prompts are processed in plain text on third-party machines.
+- **Themes** — Settings → Theme: Dark, Light, or Peach (colour patches, one dark card per view, a yellow main button).
+  The choice applies at once, also to the quick prompt. Its fonts are shipped with the app (SIL Open Font License,
+  `src/fonts/OFL.txt`); nothing is loaded from a font server.
 - **Offline alerts** — native notifications when a worker goes offline, enters
   maintenance, or recovers (while the app is open), optionally also pushed to your phone
   via an [ntfy](https://ntfy.sh) topic.

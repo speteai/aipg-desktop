@@ -2,7 +2,7 @@
 const API = "https://api.aipowergrid.io/v1";
 const LS = {
   key: "aipg_key", ntfy: "aipg_ntfy", alerts: "aipg_alerts",
-  theme: "aipg_theme", wstate: "aipg_wstate",
+  wstate: "aipg_wstate",
 };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
@@ -12,12 +12,21 @@ const del = (k) => { try { localStorage.removeItem(k); } catch (e) {} };
 
 let POLL = null;
 
-/* ---------- theme ---------- */
-function applyTheme(t) {
-  if (t) document.documentElement.setAttribute("data-theme", t);
-  else document.documentElement.removeAttribute("data-theme");
+/* ---------- theme (the themes themselves are in theme.js) ---------- */
+function renderThemes() {
+  const box = $("#themes"), cur = currentTheme().id;
+  box.innerHTML = THEMES.map((t) => `<label class="themeopt">
+    <input type="radio" name="theme" value="${t.id}"${t.id === cur ? " checked" : ""}>
+    <span class="themeshow" aria-hidden="true" style="background:${t.show[0]}"><i style="background:${t.show[1]}"><b style="background:${t.show[2]}"></b><b style="background:${t.show[3]}"></b></i></span>
+    <span class="themetxt"><span class="themename">${t.name}</span><span class="muted">${t.note}</span></span></label>`).join("");
+  box.onchange = (e) => chooseTheme(e.target.value);
 }
-applyTheme(get(LS.theme));
+
+/* ---------- data status: when the grid last answered for the view shown (shown by some themes) ---------- */
+const DATA_AT = {};
+let VIEW = "overview";
+function showDataAt() { $("#asof").textContent = DATA_AT[VIEW] ? "Grid data as of " + DATA_AT[VIEW].toLocaleTimeString() : ""; }
+function dataAt(view) { DATA_AT[view] = new Date(); showDataAt(); }
 
 /* ---------- toast ---------- */
 let toastT;
@@ -123,8 +132,9 @@ async function loadOverview() {
   if (!apiKey() && SIGNED_IN && Date.now() - AUTH_AT > 15000) await refreshAuth();
   const hasKey = !!apiKey();
   $("#needkey").style.display = hasKey || SIGNED_IN ? "none" : "";
+  $("#stamp").classList.remove("fresh");
   if (!hasKey && SIGNED_IN) { setConn("err", "sign-in not renewed"); $("#stamp").textContent = "The grid could not be reached to renew your sign-in. Press Refresh to try again."; return; }
-  if (!hasKey) { setConn("", "not connected"); $("#stats").innerHTML = ""; $("#workers").innerHTML = '<p class="muted">—</p>'; renderHolder(null); return; }
+  if (!hasKey) { delete DATA_AT.overview; showDataAt(); setConn("", "not connected"); $("#stats").innerHTML = ""; $("#workers").innerHTML = '<p class="muted">—</p>'; renderHolder(null); return; }
   setConn("", "loading…");
   try {
     const [w, c] = await Promise.all([api("/account/workers"), api("/account/credits")]);
@@ -139,7 +149,8 @@ async function loadOverview() {
       ${stat("Den earned", fmtDen(w.den_earned ?? 0), "")}
       ${stat("Jobs completed", (w.jobs_completed ?? 0), "")}`;
     renderWorkers(w.workers || []);
-    $("#stamp").textContent = "Updated " + new Date().toLocaleTimeString();
+    $("#stamp").textContent = "Updated " + new Date().toLocaleTimeString(); $("#stamp").classList.add("fresh");
+    dataAt("overview");
     checkTransitions(w.workers || []);
     renderHolder(c.free);
   } catch (e) {
@@ -348,6 +359,7 @@ async function loadModels() {
   $("#imgmodels").innerHTML = '<p class="muted"><span class="spin"></span> Loading…</p>';
   try {
     const d = await api("/models", false);
+    dataAt("models");
     $("#models").innerHTML = (d.data || []).map((m) => {
       const mods = m.input_modalities || [];
       let chips = "";
@@ -425,6 +437,7 @@ async function loadEarnings() {
     // The totals are the workers' counters: `total_den` of /account/jobs
     // only sums the jobs it returns (the latest 50).
     const [d, w] = await Promise.all([api("/account/jobs"), api("/account/workers").catch(() => null)]);
+    dataAt("earnings");
     const jobs = d.jobs || [];
     const den = w && w.den_earned != null ? Math.round(w.den_earned * 100) / 100 : null;
     $("#estats").innerHTML = `
@@ -1848,7 +1861,7 @@ async function fillChatModels() {
   const seq = ++CHAT_MODELS_SEQ;
   if (src === "grid") {
     let ids = ["auto"]; const price = {}, speed = {};
-    try { const d = await api("/models", false); ids = (d.data || []).map((m) => m.id); } catch (e) {}
+    try { const d = await api("/models", false); ids = (d.data || []).map((m) => m.id); dataAt("chat"); } catch (e) {}
     try {
       const r = await fetch(API + "/status/models", { headers: { "Accept": "application/json" } });
       const list = await r.json();
@@ -2493,6 +2506,7 @@ async function chatSendRun() {
       if (reply.web) addSources(body.parentElement, reply.web);
     } catch (e) {
       body.textContent = e.name === "AbortError" ? "…[stopped]" : "⚠ " + emsg(e);
+      body.parentElement.classList.toggle("failed", e.name !== "AbortError");
       unsend();
     } finally {
       $("#chatsend").style.display = ""; $("#chatstop").style.display = "none"; CHAT_ABORT = null;
@@ -2535,7 +2549,7 @@ async function chatSendRun() {
     c.updated = Date.now();
   } catch (e) {
     if (e.name === "AbortError") { acc = shown(acc); body.textContent = acc + " …[stopped]"; c.msgs.push({ role: "assistant", content: acc, model: label }); }
-    else { body.textContent = "⚠ " + emsg(e); unsend(); }
+    else { body.textContent = "⚠ " + emsg(e); body.parentElement.classList.add("failed"); unsend(); }
   } finally {
     $("#chatsend").style.display = ""; $("#chatstop").style.display = "none"; CHAT_ABORT = null;
     storePersist();
@@ -2603,6 +2617,7 @@ async function fillImgModels() {
     const r = await fetch(API + "/status/models", { headers: { "Accept": "application/json" } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const list = await r.json();
+    dataAt("images");
     const imgs = (Array.isArray(list) ? list : []).filter((m) => m.type === "image");
     IMG_CAPS = Object.fromEntries(imgs.filter((m) => Array.isArray(m.capabilities) && m.capabilities.length).map((m) => [m.name, m.capabilities]));
     sel.innerHTML = imgs.length
@@ -2917,6 +2932,7 @@ async function checkNewModels() {
 
 /* ---------- views ---------- */
 function show(view) {
+  VIEW = view; showDataAt();
   $$(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   if (view === "overview") { loadOverview(); renderUsage(); }
@@ -3021,6 +3037,7 @@ function renderNetwork(net, wk, jobs, totals) {
       <td>+${Number(j.den || 0).toFixed(2)}</td></tr>`).join("")
     || '<tr><td colspan="6" class="muted">No recent jobs.</td></tr>';
   $("#netstamp").textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every 15 s";
+  dataAt("network");
 }
 
 async function loadNetwork() {
@@ -3226,11 +3243,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#refresh").onclick = loadOverview;
   $("#refresh-models").onclick = loadModels;
   $("#refresh-earnings").onclick = loadEarnings;
-  $("#theme").onclick = () => {
-    const cur = document.documentElement.getAttribute("data-theme");
-    const next = cur === "light" ? "dark" : "light";
-    applyTheme(next); set(LS.theme, next);
-  };
+  renderThemes();
 
   // settings fields
   $("#key").value = get(LS.key) || "";

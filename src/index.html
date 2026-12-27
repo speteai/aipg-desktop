@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AIPG Desktop</title>
+<script src="theme.js"></script>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="theme-peach.css">
 </head>
 <body>
   <nav class="side">
@@ -27,6 +30,7 @@
     <!-- OVERVIEW -->
     <section class="view active" id="view-overview">
       <header class="vh"><h1>Overview</h1><button class="btn" id="refresh">Refresh</button></header>
+      <div class="vbody">
       <div id="needkey" class="banner" style="display:none">
         Not connected yet. Sign in with your browser or add an API key to chat on the grid, generate images and see your credit.
         <button class="btn primary" id="needkey-go" style="margin-left:8px">Connect</button>
@@ -72,10 +76,13 @@
       </div>
       <div id="workers" class="cards"><p class="muted">—</p></div>
       <p class="stamp" id="stamp"></p>
+      </div>
     </section>
 
     <!-- CHAT -->
     <section class="view" id="view-chat">
+      <header class="vh vtitle"><h1>Chat</h1></header>
+      <div class="vbody">
       <div class="chatwrap">
         <aside class="chatside">
           <button class="btn" id="chatnew">+ New chat</button>
@@ -114,11 +121,13 @@
           </div>
         </div>
       </div>
+      </div>
     </section>
 
     <!-- IMAGES -->
     <section class="view" id="view-images">
       <header class="vh"><h1>Images</h1></header>
+      <div class="vbody">
       <div class="chatbar">
         <label class="seg"><input type="radio" name="imgmode" value="txt2img" checked> Text → Image</label>
         <label class="seg"><input type="radio" name="imgmode" value="img2img"> Image → Image</label>
@@ -166,11 +175,13 @@
         <button class="btn ghost" id="btn-images-dir-open">Open folder</button>
       </div>
       <div id="imgresult" class="gallery"></div>
+      </div>
     </section>
 
     <!-- VIDEO -->
     <section class="view" id="view-video">
       <header class="vh"><h1>Video</h1></header>
+      <div class="vbody">
       <div class="chatbar">
         <select id="vidmodel" class="sel" title="Video model"></select>
         <label class="seg">Length
@@ -222,11 +233,13 @@
         <button class="btn ghost" id="btn-vid-dir-open">Open folder</button>
       </div>
       <div id="vidresult" class="gallery"></div>
+      </div>
     </section>
 
     <!-- WORKER -->
     <section class="view" id="view-worker">
       <header class="vh"><h1>Run a worker</h1><span id="wstatus" class="chip">idle</span></header>
+      <div class="vbody">
       <p class="muted">Earn on the grid from this machine — the app runs the official
         worker and manages Ollama for you. No Docker needed.</p>
 
@@ -457,21 +470,25 @@
         <button class="btn ghost" id="btn-clearlog">Clear</button>
       </div>
       <pre id="wlog" class="log">—</pre>
+      </div>
     </section>
 
     <!-- MODELS -->
     <section class="view" id="view-models">
       <header class="vh"><h1>Models</h1><button class="btn" id="refresh-models" aria-label="Refresh">Refresh</button></header>
+      <div class="vbody">
       <p class="muted">Live from the grid. Prices are USD per million tokens.</p>
       <h2 class="sec">Text &amp; vision</h2>
       <div id="models" class="cards"><p class="muted">—</p></div>
       <h2 class="sec">Image</h2>
       <div id="imgmodels" class="cards"><p class="muted">—</p></div>
+      </div>
     </section>
 
     <!-- NETWORK -->
     <section class="view" id="view-network">
       <header class="vh"><h1>Network</h1><span id="netstamp" class="muted"></span></header>
+      <div class="vbody">
       <p class="muted">Who is serving the grid right now. The grid publishes no worker locations, so this
         shows which worker serves which model rather than a geographic map.</p>
       <div class="stats" id="netstats"></div>
@@ -480,13 +497,15 @@
         <span class="lgi"><span class="lg used"></span>served one of the last 100 jobs</span>
         <span class="lgi"><span class="lg"></span>online, idle</span></p>
       <h2 class="sec">Latest jobs on the grid</h2>
-      <table><thead><tr><th>When</th><th>Worker</th><th>Model</th><th>Type</th><th>Duration</th><th>Den</th></tr></thead>
-        <tbody id="netfeed"><tr><td colspan="6" class="muted">—</td></tr></tbody></table>
+      <div class="tscroll"><table><thead><tr><th>When</th><th>Worker</th><th>Model</th><th>Type</th><th>Duration</th><th>Den</th></tr></thead>
+        <tbody id="netfeed"><tr><td colspan="6" class="muted">—</td></tr></tbody></table></div>
+      </div>
     </section>
 
     <!-- EARNINGS -->
     <section class="view" id="view-earnings">
       <header class="vh"><h1>Earnings</h1><button class="btn" id="refresh-earnings" aria-label="Refresh">Refresh</button></header>
+      <div class="vbody">
       <div class="stats" id="estats"></div>
       <h2 class="sec">History</h2>
       <div id="earnchart"><p class="muted">—</p></div>
@@ -501,11 +520,13 @@
       <div class="tablewrap"><table id="jobs"><thead><tr>
         <th>when</th><th>model</th><th>type</th><th>den</th><th>units</th><th>dur</th>
       </tr></thead><tbody></tbody></table></div>
+      </div>
     </section>
 
     <!-- CONNECT -->
     <section class="view" id="view-connect">
       <header class="vh"><h1>Connect</h1><span id="cn-state" class="chip">off</span></header>
+      <div class="vbody">
       <p class="muted">Let an AI assistant on this computer hand work to the grid: text tasks, image
         generation, model list and your credit. It runs locally as an MCP connector; nothing is hosted.</p>
       <div id="cn-unavailable" class="banner" style="display:none">The connector is only available in the desktop app.</div>
@@ -631,11 +652,13 @@
           processed in plain text on computers run by independent operators. The masking of private data that the chat and
           the connector apply does not apply here. Do not use this for code or files that must stay confidential.</p>
       </div>
+      </div>
     </section>
 
     <!-- SETTINGS -->
     <section class="view" id="view-settings">
       <header class="vh"><h1>Settings</h1></header>
+      <div class="vbody">
       <div class="field" id="field-account">
         <label>Account</label>
         <div class="row">
@@ -657,6 +680,10 @@
         </div>
         <p class="hint">Stored locally in this app only, sent only to api.aipowergrid.io.
           <a href="#" id="key-help">No key yet? Show me how to get one →</a></p>
+      </div>
+      <div class="field" id="field-theme">
+        <label id="themes-label">Theme</label>
+        <div id="themes" class="themes" role="radiogroup" aria-labelledby="themes-label"></div>
       </div>
       <div class="field">
         <label><input type="checkbox" id="alerts"> Offline alerts (native notifications while the app is open)</label>
@@ -739,14 +766,12 @@
         <p class="hint">If set, alerts are also POSTed to ntfy.sh/&lt;topic&gt;. The topic name is the only credential — use a long random one and subscribe in the ntfy app.</p>
       </div>
       <div class="field">
-        <label>Theme</label>
-        <div class="row"><button class="btn" id="theme">Toggle light / dark</button></div>
-      </div>
-      <div class="field">
         <p class="hint">AIPG Desktop · unofficial, community-built · not affiliated with AI Power Grid.
           <a href="#" data-ext="https://github.com/speteai/aipg-desktop">Source on GitHub</a></p>
       </div>
+      </div>
     </section>
+    <footer class="sig"><span>@speteai</span><span id="asof"></span></footer>
   </main>
 
   <div id="welcome" class="overlay" style="display:none">
