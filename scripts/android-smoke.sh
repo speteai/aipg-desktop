@@ -76,12 +76,14 @@ fi
 
 # the Peach theme: chosen in Settings, seen in Android's own bars too, kept after a restart
 launch() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1; }
-launch; sleep 5
-tap_text "More"; sleep 2
-if tap_text "Settings *"; then
+# right after a start the first look at the screen has no page content yet: try again
+tap_soon() { for _ in 1 2 3 4 5; do tap_text "$1" && return 0; sleep 4; done; return 1; }
+launch; sleep 8
+tap_soon "More"; sleep 2
+if tap_soon "Settings *"; then
   sleep 2; adb shell input swipe 500 1500 500 900 300; sleep 2
-  tap_text "Peach*"; shot 12-peach-settings 2
-  tap_text "Chat"; shot 13-peach-chat 2
+  tap_soon "Peach*"; shot 12-peach-settings 2
+  tap_soon "Chat"; shot 13-peach-chat 2
   adb shell am force-stop $PKG; launch
   shot 14-peach-restart-first 1; shot 15-peach-restart 8
 fi
