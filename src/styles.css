@@ -343,7 +343,7 @@ td.muted{font-family:var(--sans)}
 
 /* theme choice: a small picture of each theme, its name, what it looks like */
 .themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--s3)}
-.themeopt{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s2);cursor:pointer;
+.themeopt{position:relative;display:flex;flex-direction:column;gap:var(--s2);padding:var(--s2);cursor:pointer;
   border:1px solid var(--bd);border-radius:var(--r);transition:border-color var(--ease)}
 .themeopt:hover{border-color:var(--bd-strong)}
 .themeopt input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
