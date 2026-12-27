@@ -3,16 +3,24 @@
 <head>
 <meta charset="utf-8">
 <title>AIPG Quick prompt</title>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
-  html,body{margin:0;height:100%;background:#151412;color:#f1ede4;overflow:hidden;
-    font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+  :root{--qbg:#151412;--qfg:#f1ede4;--qmut:#8a857a;--qline:#3a3731;--qframe:#ff9a00;
+    --qsans:system-ui,-apple-system,"Segoe UI",sans-serif;--qmono:ui-monospace,Consolas,monospace}
+  :root[data-theme="light"]{--qbg:#f6f4ef;--qfg:#1c1a17;--qmut:#69645b;--qline:#b8b3a7}
+  :root[data-theme="peach"]{--qbg:#1c1424;--qfg:#fff7f2;--qmut:#cfc2d6;--qline:#85739b;--qframe:#a78bfa;
+    --qsans:"Funnel Sans",system-ui,sans-serif;--qmono:"Geist Mono",ui-monospace,monospace}
+  html,body{margin:0;height:100%;background:var(--qbg);color:var(--qfg);overflow:hidden;
+    font:15px/1.4 var(--qsans)}
   .q{display:flex;align-items:center;gap:12px;height:100%;padding:0 16px;box-sizing:border-box;
-    border:1px solid #ff9a00}
+    border:1px solid var(--qframe)}
   img{width:26px;height:26px;flex:0 0 auto}
   input{flex:1;min-width:0;background:none;border:0;outline:none;color:inherit;font:inherit;font-size:17px}
-  input::placeholder{color:#8a857a}
-  kbd{flex:0 0 auto;font:11px/1 ui-monospace,Consolas,monospace;color:#8a857a;
-    border:1px solid #3a3731;padding:4px 6px}
+  input::placeholder{color:var(--qmut);opacity:1}
+  kbd{flex:0 0 auto;font:11px/1 var(--qmono);color:var(--qmut);
+    border:1px solid var(--qline);padding:4px 6px}
+  :root[data-theme="peach"] kbd{border-radius:999px;padding:5px 9px}
 </style>
 </head>
 <body>

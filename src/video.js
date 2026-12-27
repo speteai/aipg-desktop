@@ -78,6 +78,7 @@ async function fillVidModels() {
   try {
     const r = await fetch(API + "/status/models", { headers: { "Accept": "application/json" } });
     const list = await r.json();
+    if (r.ok) dataAt("video");
     const vids = (Array.isArray(list) ? list : []).filter((m) => m.type === "video");
     sel.innerHTML = vids.length
       ? vids.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join("")

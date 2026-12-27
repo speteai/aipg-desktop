@@ -74,6 +74,18 @@ if tap_text "Models *"; then
   echo "after 3x back, app in front: $(front)" >> out/steps.txt
 fi
 
+# the Peach theme: chosen in Settings, seen in Android's own bars too, kept after a restart
+launch() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1; }
+launch; sleep 5
+tap_text "More"; sleep 2
+if tap_text "Settings *"; then
+  sleep 2; adb shell input swipe 500 1500 500 900 300; sleep 2
+  tap_text "Peach*"; shot 12-peach-settings 2
+  tap_text "Chat"; shot 13-peach-chat 2
+  adb shell am force-stop $PKG; launch
+  shot 14-peach-restart-first 1; shot 15-peach-restart 8
+fi
+
 adb shell pidof $PKG > out/pid.txt || echo "NOT RUNNING" > out/pid.txt
 adb shell wm size > out/size.txt
 adb logcat -d > out/logcat.txt

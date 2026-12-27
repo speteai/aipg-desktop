@@ -207,7 +207,10 @@ h2.sec{margin:var(--s6) 0 var(--s3);padding:0;border:0;
   font-size:var(--t-ui);line-height:1.3;font-weight:600;color:var(--fg);
   text-transform:none;letter-spacing:0}
 
-.view > p.muted{max-width:64ch}
+.view > .vbody > p.muted{max-width:64ch}
+/* .vbody holds everything below a view's title. Here it draws nothing; a theme can make it a card. */
+.vbody{display:contents}
+.vtitle,.sig{display:none}
 .stamp{margin:var(--s5) 0 0;color:var(--faint);
   font:var(--t-micro)/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 
@@ -336,7 +339,25 @@ td.muted{font-family:var(--sans)}
 
 .field{background:none;border:0;border-top:1px solid var(--bd);border-radius:0;
   padding:var(--s4) 0;margin:0;max-width:640px}
-.vh + .field{border-top-color:var(--bd-strong)}
+.vh + .field,.vh + .vbody > .field:first-child{border-top-color:var(--bd-strong)}
+
+/* theme choice: a small picture of each theme, its name, what it looks like */
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--s3)}
+.themeopt{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s2);cursor:pointer;
+  border:1px solid var(--bd);border-radius:var(--r);transition:border-color var(--ease)}
+.themeopt:hover{border-color:var(--bd-strong)}
+.themeopt input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.themeopt input:checked ~ .themetxt .themename::after{content:" · in use";color:var(--acc);font-weight:400}
+.themeshow{display:flex;height:64px;padding:12px 14px 0;border:1px solid var(--bd);border-radius:var(--r);overflow:hidden}
+.themeshow i{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:10px;border-radius:6px 6px 0 0}
+.themeshow b{height:6px;width:60%;border-radius:3px}
+.themeshow b + b{height:12px;width:34%}
+.themetxt{display:flex;flex-direction:column;font-size:var(--t-small);line-height:1.45}
+.themename{font-size:var(--t-ui);font-weight:600}
+@supports selector(:has(*)){
+  .themeopt:has(input:checked){border-color:var(--acc-fill)}
+  .themeopt:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+}
 .field > label{display:block;font-size:var(--t-ui);font-weight:600;margin-bottom:var(--s2)}
 .field .row{display:flex;gap:var(--s2);flex-wrap:wrap}
 .field .row + .row,.field .hint + .row{margin-top:var(--s3)}
@@ -453,6 +474,8 @@ details.adv > h2.sec:first-of-type{margin-top:var(--s2)}
 .msg.user::before{content:"You";color:var(--acc)}
 
 .msg.bot{align-self:stretch;background:none;border:0;border-left:2px solid var(--bd)}
+.msg.user.unsent{opacity:.55}
+.msg.user.unsent::before{content:"You · not answered, back in the input box"}
 .msg.bot::before{content:"Reply"}
 .msg .mname{display:inline;margin:0 0 0 10px;
   font:var(--t-micro)/1.6 var(--mono);letter-spacing:.02em;color:var(--faint)}
@@ -698,6 +721,9 @@ details.adv > h2.sec:first-of-type{margin-top:var(--s2)}
 .mobile .nav{gap:4px;padding:8px 2px 8px;min-height:60px;font-size:11.5px}
 .mobile .nav.active{color:var(--acc)}
 .mobile .nav.active .nico{color:var(--acc)}
+.mobile .themes{grid-template-columns:1fr}
+.mobile .themeopt{flex-direction:row;align-items:center;gap:var(--s3)}
+.mobile .themeshow{flex:0 0 104px}
 
 .mobile select.picked{display:none}
 .pickbtn{display:none}

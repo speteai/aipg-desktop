@@ -43,12 +43,15 @@ Chat works right away — running a worker is optional and needs an API key.
   prompt you send to the grid.
   - **Attachments** — drop, paste or pick text, code and PDF files; their text is sent
     along as context. Images can be attached for a local vision model (the grid has none).
+  - A message that gets no answer goes back into the input box, with its attachments.
   - **Quick prompt** — a global shortcut (default `Ctrl+Shift+Space`, changeable or off in
     Settings) opens a one-line prompt above all windows and sends it to a new chat.
 - **Images** — text-to-image and image-to-image on the grid's image models, with format
   and count options, live generation progress, and a **local gallery** (save, reuse a
   prompt, use a result as the next source image). You choose the **folder the images
-  are saved in**; the prompt box is full-width and remembers its height.
+  are saved in**; the prompt box is full-width and remembers its height. If a worker
+  delivers no image, the app says whether your credit changed and offers the other image
+  models with their prices.
 - **Video** — short clips with sound from a text prompt, optionally starting from a
   picture, on the grid's video model. Length and format are chosen before the start and
   the price is shown first (billed per second of video). A started clip is fetched even
@@ -122,6 +125,9 @@ Chat works right away — running a worker is optional and needs an API key.
   cost beforehand, a worker-status tool reports your workers and recent log errors, and
   you can set a **daily spending limit** for assistants. Tool descriptions warn that
   prompts are processed in plain text on third-party machines.
+- **Themes** — Settings → Theme: Dark, Light, or Peach (colour patches, one dark card per view, a yellow main button).
+  The choice applies at once, also to the quick prompt. Its fonts are shipped with the app (SIL Open Font License,
+  `src/fonts/OFL.txt`); nothing is loaded from a font server.
 - **Offline alerts** — native notifications when a worker goes offline, enters
   maintenance, or recovers (while the app is open), optionally also pushed to your phone
   via an [ntfy](https://ntfy.sh) topic.
