@@ -529,7 +529,7 @@ pub async fn ollama_ensure(app: AppHandle, state: State<'_, Arc<Procs>>) -> Resu
         return Ok(());
     }
     if use_system_ollama() {
-        return Err("Your own Ollama does not answer on port 11434. Start it, or switch back to the app's Ollama under “Run a worker”.".into());
+        return Err("Your own Ollama does not answer on port 11434. Start it, or switch back to the app's Ollama under “Run a worker” (in Lite: “Local models”).".into());
     }
     let bin = if let Some(b) = managed_ollama_bin(&app) {
         b

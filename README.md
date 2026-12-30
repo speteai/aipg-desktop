@@ -128,6 +128,10 @@ Chat works right away — running a worker is optional and needs an API key.
 - **Themes** — Settings → Theme: Dark, Light, or Peach (colour patches, one dark card per view, a yellow main button).
   The choice applies at once, also to the quick prompt. Its fonts are shipped with the app (SIL Open Font License,
   `src/fonts/OFL.txt`); nothing is loaded from a font server.
+- **Full or Lite** — Settings → Full or Lite. Lite leaves out everything that is only there for running a worker: the
+  worker view, earnings, the worker lists and history in Overview, worker alerts and the automatic start. Chat, images,
+  video, the connector and models on your own computer (view “Local models”) stay. If a worker is running, the app asks
+  before it stops it. Nothing is deleted, and you can switch back at any time. Full is the default.
 - **Offline alerts** — native notifications when a worker goes offline, enters
   maintenance, or recovers (while the app is open), optionally also pushed to your phone
   via an [ntfy](https://ntfy.sh) topic.

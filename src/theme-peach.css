@@ -312,6 +312,9 @@
 [data-theme="peach"] details.adv > summary::before{font-size:20px;color:var(--violet)}
 [data-theme="peach"] details.adv > summary .muted{font-weight:500}
 [data-theme="peach"] details.adv[open]{padding-bottom:18px}
+/* Lite: these settings are not folded into a row, so they are rows themselves */
+[data-theme="peach"][data-mode="lite"] #wadv .card,
+[data-theme="peach"][data-mode="lite"] #wadv .field{background:var(--row);--surface:var(--card);--panel:var(--card);--code:var(--card)}
 
 [data-theme="peach"] .lmrow{background:var(--surface);border:0;border-radius:var(--r);padding:8px 8px 8px 18px;margin-top:var(--s2);min-height:56px}
 [data-theme="peach"] .lmrow .path{background:none;padding:0;color:var(--fg);font-size:var(--t-ui)}

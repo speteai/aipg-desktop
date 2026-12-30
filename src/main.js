@@ -22,6 +22,41 @@ function renderThemes() {
   box.onchange = (e) => chooseTheme(e.target.value);
 }
 
+/* ---------- Full or Lite (what each one shows is marked in the page, see mode.js) ---------- */
+// The view that sets up models on this computer goes by the name it has in this mode.
+function localView() { return lite() ? "Local models" : "Run a worker"; }
+function showMode() {
+  document.querySelectorAll("#field-mode input").forEach((r) => (r.checked = r.value === (lite() ? "lite" : "full")));
+  // Lite shows the local model settings directly; in Full they are folded away under "Advanced steps"
+  $("#wadv").open = lite();
+}
+// What runs on this computer right now, asked from the Rust side.
+async function workersHere() {
+  let text = WORKER_RUNNING, media = MEDIA.running;
+  if (TAURI.core) {
+    try { text = await invoke("worker_running"); } catch (e) {}
+    try { media = !!(await invoke("media_status")).running; } catch (e) {}
+  }
+  return { text: !!text || !!RESTART_T, media };
+}
+async function chooseMode(id) {
+  if (id === "lite") {
+    // a worker must not go on running where nothing shows it any more
+    if (STARTING) { toast("The worker is just starting. Switch to Lite once it runs."); return showMode(); }
+    let on = await workersHere();
+    if (on.text || on.media) {
+      if (!(await askConfirm("Lite has no worker. The worker running on this computer is stopped, and it does not start by itself while the app is in Lite.\n\nStop it and switch to Lite?", "Stop the worker?"))) return showMode();
+      if (on.text) await stopWorker();
+      if (on.media) { try { await invoke("media_stop"); } catch (e) {} MEDIA.running = false; mediaSync(); }
+      on = await workersHere();
+      if (on.text || on.media) { toast("The worker could not be stopped, so the app stays in Full."); syncRunButtons(); return showMode(); }
+    }
+    del(LS.wstate); // or a worker switched off long ago would raise an alert after switching back
+  }
+  set(MODE_KEY, id); applyMode(); showMode(); startPolling();
+  toast(lite() ? "Lite" : "Full");
+}
+
 /* ---------- data status: when the grid last answered for the view shown (shown by some themes) ---------- */
 const DATA_AT = {};
 let VIEW = "overview";
@@ -137,21 +172,21 @@ async function loadOverview() {
   if (!hasKey) { delete DATA_AT.overview; showDataAt(); setConn("", "not connected"); $("#stats").innerHTML = ""; $("#workers").innerHTML = '<p class="muted">—</p>'; renderHolder(null); return; }
   setConn("", "loading…");
   try {
-    const [w, c] = await Promise.all([api("/account/workers"), api("/account/credits")]);
+    const [w, c] = await Promise.all([lite() ? null : api("/account/workers"), api("/account/credits")]);
     setConn("ok", "connected");
     $("#stats").innerHTML = `
       ${stat("Spendable", money(c.total_spendable_usd), "green", creditNote(c))}
       ${c.free ? stat("Free today", `${money(c.free.remaining_usd)} <small>/ ${money(c.free.daily_cap_usd)}</small>`, "", freeNote(c.free)) : ""}
-      ${stat("Workers online", (() => {
+      ${!w ? "" : stat("Workers online", (() => {
         const hid = hiddenWorkers(), vis = (w.workers || []).filter((x) => !hid.includes(x.name));
         return w.workers ? `${vis.filter((x) => x.online).length} / ${vis.length}` : `${w.online || 0} / ${w.count || 0}`;
-      })(), "blue")}
-      ${stat("Den earned", fmtDen(w.den_earned ?? 0), "")}
-      ${stat("Jobs completed", (w.jobs_completed ?? 0), "")}`;
-    renderWorkers(w.workers || []);
+      })(), "blue") +
+      stat("Den earned", fmtDen(w.den_earned ?? 0), "") +
+      stat("Jobs completed", (w.jobs_completed ?? 0), "")}`;
+    if (w) renderWorkers(w.workers || []);
     $("#stamp").textContent = "Updated " + new Date().toLocaleTimeString(); $("#stamp").classList.add("fresh");
     dataAt("overview");
-    checkTransitions(w.workers || []);
+    if (w) checkTransitions(w.workers || []);
     renderHolder(c.free);
   } catch (e) {
     if (e.message === "no-key") { setConn("err", SIGNED_IN ? "sign-in not renewed" : "not connected"); return; }
@@ -501,7 +536,7 @@ function workerMap(workers) {
 function startPolling() {
   if (POLL) clearInterval(POLL);
   POLL = null;
-  if (!apiKey() && !SIGNED_IN) return;
+  if (lite() || (!apiKey() && !SIGNED_IN)) return; // all of it is about workers
   const tick = async () => {
     if (get(LS.alerts) === "1") {
       try { const w = await api("/account/workers"); checkTransitions(w.workers || []); } catch (e) {}
@@ -765,6 +800,7 @@ async function refreshOllamaModels() {
   $("#wmodels-list").innerHTML = (list || []).map((m) => `<option value="${esc(m.name)}">`).join("");
   renderLocalModels(list);
   LOCAL_MODELS = list || []; renderModelPicker();
+  if (lite() && list && !list.length) $("#mpick").open = true;
   return list || [];
 }
 
@@ -776,7 +812,7 @@ function renderLocalModels(list) {
   const total = list.reduce((a, m) => a + (m.size || 0), 0);
   box.innerHTML = list.map((m) =>
     `<div class="lmrow"><code class="path">${esc(m.name)}</code><span class="muted">${fmtBytes(m.size)}</span>` +
-    `<button class="btn ghost" data-use="${esc(m.name)}">Use</button>` +
+    `<button class="btn ghost" data-only="full" data-use="${esc(m.name)}">Use</button>` +
     `<button class="btn ghost" data-del="${esc(m.name)}">Delete</button></div>`).join("") +
     `<p class="hint">${list.length} installed · ${fmtBytes(total)} total</p>`;
   box.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => applyModel(b.dataset.use)));
@@ -789,8 +825,9 @@ function renderLocalModels(list) {
   }));
 }
 
+// Chooses the model the worker offers; Lite has no worker.
 function applyModel(m) {
-  if (!m) return;
+  if (!m || lite()) return;
   $("#wmodel2").value = m; $("#wmodel").value = m; set("aipg_wmodel", m);
   toast("Model set to " + m);
 }
@@ -843,7 +880,7 @@ async function pullModel(model) {
   model = (model || "").trim();
   if (!model) { toast("Enter a model tag"); return false; }
   if (!(await spaceGuard())) { toast("Cancelled — change the models folder"); return false; }
-  set("aipg_wmodel", model);
+  if (!lite()) set("aipg_wmodel", model);
   PULL_FRAC = 0;
   setStep("model", "active"); wprog(0, "Pulling model…");
   try {
@@ -944,7 +981,7 @@ function suggestedModel(h) {
   // AMD cards (Vulkan/ROCm) are slower with these models than their memory
   // suggests, and a grid job must finish within the worker's time limit:
   // suggest at most an 8b model there.
-  const cap = slowGpu(h) ? 7 : Infinity;
+  const cap = slowGpu(h) && !lite() ? 7 : Infinity;
   const good = MODEL_CATALOG.filter((m) => m.main && m.need <= cap && ["gpu", "cpu"].includes(modelFit(m)));
   return good.length ? good[good.length - 1].tag : "";
 }
@@ -964,7 +1001,7 @@ function renderModelPicker() {
   $("#mpick-hint").textContent = (HW.vram_gb
     ? `This machine has about ${HW.vram_gb} GB of graphics memory; models that fit into it run fast.`
     : `No usable GPU found — models run on the processor (${HW.ram_gb} GB RAM). That works, but only small models are practical.`) +
-    (slowGpu(HW) ? " On AMD cards larger models fit but answer slowly, and a grid job has a time limit — so an 8b model is suggested. If you try a 14b model, lower the context length." : "") +
+    (slowGpu(HW) ? lite() ? " On AMD cards larger models fit but answer slowly." : " On AMD cards larger models fit but answer slowly, and a grid job has a time limit — so an 8b model is suggested. If you try a 14b model, lower the context length." : "") +
     " Sizes are approximate.";
   const label = { split: "partly on CPU · slow", cpu: "fine on CPU", slow: "very slow on CPU", big: "too large here" };
   box.innerHTML = MODEL_CATALOG.map((m) => {
@@ -972,12 +1009,12 @@ function renderModelPicker() {
     const tags =
       (m.tag === best ? '<span class="chip run">recommended</span>' : "") +
       (label[fit] ? `<span class="chip${fit === "cpu" ? " on" : ""}">${label[fit]}</span>` : "") +
-      (GRID_TAGS && GRID_TAGS.has(m.tag) ? '<span class="chip">on the grid now</span>' : "") +
+      (!lite() && GRID_TAGS && GRID_TAGS.has(m.tag) ? '<span class="chip">on the grid now</span>' : "") +
       (inst ? '<span class="chip">installed</span>' : "");
     return `<div class="lmrow mprow${fit === "big" ? " big" : ""}"><code class="path">${esc(m.tag)}</code>` +
       `<span class="mpinfo">${esc(m.note)}<small>${m.dl} GB download · needs about ${m.need} GB memory</small></span>` +
       `<span class="mptags">${tags}</span>` +
-      `<button class="btn ghost" data-mpuse="${esc(m.tag)}">Use</button>` +
+      `<button class="btn ghost" data-only="full" data-mpuse="${esc(m.tag)}">Use</button>` +
       `<button class="btn${m.tag === best && !inst ? " primary" : ""}" data-mpdl="${esc(m.tag)}">${inst ? "Update" : "Download"}</button></div>`;
   }).join("");
   box.querySelectorAll("[data-mpuse]").forEach((x) => (x.onclick = () => applyModel(x.dataset.mpuse)));
@@ -1007,15 +1044,15 @@ function wireModelPicker() {
 
 function renderHardware(h) {
   HW = h; h.recommend = suggestedModel(h) || h.recommend;
-  if (!get("aipg_wmodel")) $("#mpick").open = true;
-  renderModelPicker(); loadGridTags();
+  if (!lite() && !get("aipg_wmodel")) $("#mpick").open = true;
+  renderModelPicker(); if (!lite()) loadGridTags();
   $("#hwpanel").innerHTML =
     `<span><span class="k">RAM</span> <b>${h.ram_gb} GB</b></span>` +
     `<span><span class="k">CPU</span> <b>${esc(h.cpu)}</b></span>` +
     `<span><span class="k">GPU</span> <b>${esc(h.gpu)}</b></span>` +
     (h.recommend
       ? `<span><span class="k">Suggested model</span> <b>${esc(h.recommend)}</b>` +
-        ` <button class="btn ghost" id="use-suggested" data-m="${esc(h.recommend)}">Use</button>` +
+        ` <button class="btn ghost" data-only="full" id="use-suggested" data-m="${esc(h.recommend)}">Use</button>` +
         ` <button class="btn ghost" id="dl-suggested" data-m="${esc(h.recommend)}">Download</button>` +
         ` <button class="btn ghost" id="more-models">More models…</button></span>`
       : "");
@@ -1059,6 +1096,7 @@ async function loadWorker() {
   refreshOllamaModels();
   loadModelsDir();
   loadOllamaSettings();
+  if (lite()) return;
   loadWorkerSettings();
   loadPayoutWallet();
   mediaLoad();
@@ -1210,8 +1248,8 @@ function showOllamaSettings(s) {
   }
   if ($("#ollama-own")) $("#ollama-own").checked = s.use_system;
   if ($("#ollama-note")) $("#ollama-note").textContent = s.use_system
-    ? "Using your own Ollama on port 11434: its models and its graphics memory. Models you download or delete here are downloaded or deleted there. The context above is only the upper limit the worker reports to the grid; your Ollama decides what it really loads. Start it with OLLAMA_CONTEXT_LENGTH set to at least this value (its default is often 4096), otherwise the worker reports the smaller number. “Keep loaded” is your Ollama's own setting (OLLAMA_KEEP_ALIVE)."
-    : `The app runs its own Ollama on port ${s.managed_port}, separate from any Ollama you installed. Models load with this context length, and the worker tells the grid the same number, so long prompts are refused instead of cut off. Larger values need more graphics memory and make long jobs slower. “Keep loaded” avoids a slow reload before the first job after a quiet spell.`;
+    ? "Using your own Ollama on port 11434: its models and its graphics memory. Models you download or delete here are downloaded or deleted there." + (lite() ? " Your Ollama decides which context length it loads." : " The context above is only the upper limit the worker reports to the grid; your Ollama decides what it really loads. Start it with OLLAMA_CONTEXT_LENGTH set to at least this value (its default is often 4096), otherwise the worker reports the smaller number.") + " “Keep loaded” is your Ollama's own setting (OLLAMA_KEEP_ALIVE)."
+    : `The app runs its own Ollama on port ${s.managed_port}, separate from any Ollama you installed. Models load with this context length${lite() ? "" : ", and the worker tells the grid the same number, so long prompts are refused instead of cut off"}. Larger values need more graphics memory and make long ${lite() ? "answers" : "jobs"} slower. “Keep loaded” avoids a slow reload before the first ${lite() ? "answer" : "job"} after a quiet spell.`;
 }
 async function loadOllamaSettings() {
   if (!TAURI.core) return;
@@ -1221,7 +1259,7 @@ async function saveOllamaSettings() {
   if (WORKER_RUNNING) { toast("Stop the worker before changing these settings"); return loadOllamaSettings(); }
   const useSystem = $("#ollama-own").checked;
   if (useSystem && !(await askConfirm(
-    "Use your own Ollama on port 11434?\n\nThe app then shares its models and graphics memory: downloads land in your Ollama's store, “Delete” removes models there, and a second worker using the same Ollama competes for the GPU.",
+    "Use your own Ollama on port 11434?\n\nThe app then shares its models and graphics memory: downloads land in your Ollama's store, “Delete” removes models there" + (lite() ? "." : ", and a second worker using the same Ollama competes for the GPU."),
     "Use your own Ollama"))) { return loadOllamaSettings(); }
   try {
     showOllamaSettings(await invoke("ollama_settings_set", { ctx: parseInt($("#ollama-ctx").value, 10) || 8192, useSystem, keepAlive: parseInt($("#ollama-keep").value, 10) || 30 }));
@@ -1890,7 +1928,7 @@ async function fillChatModels() {
     if (seq !== CHAT_MODELS_SEQ) return;
     sel.innerHTML = list.length
       ? list.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("")
-      : `<option value="">${why ? "(Ollama is not running — see “Run a worker”)" : "(no local models — pull one under “Run a worker”)"}</option>`;
+      : `<option value="">${why ? `(Ollama is not running — see “${localView()}”)` : `(no local models — pull one under “${localView()}”)`}</option>`;
     if (!list.length && why) sel.title = why; else sel.title = "";
     $("#chathint").textContent = "Local · runs on your own Ollama, fully offline and free.";
   }
@@ -2425,7 +2463,7 @@ async function chatSendRun() {
     || "Describe the attached image.";
   const src = chatSource(), model = $("#chatmodel").value;
   if (src === "grid") { await authFresh(); if (!apiKey()) return needConnection(); }
-  if (src === "local" && !model) { toast("No local model — pull one under “Run a worker”"); return; }
+  if (src === "local" && !model) { toast(`No local model — pull one under “${localView()}”`); return; }
   if (c.localOnly && src !== "local") { toast("This chat is “Local only” — it cannot be sent to the grid"); return; }
   // Before anything is shown or stored: may this text go to the grid as it is?
   let mask = null;
@@ -3244,6 +3282,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#refresh-models").onclick = loadModels;
   $("#refresh-earnings").onclick = loadEarnings;
   renderThemes();
+  showMode();
+  $("#field-mode").onchange = (e) => chooseMode(e.target.value);
 
   // settings fields
   $("#key").value = get(LS.key) || "";
@@ -3515,6 +3555,7 @@ async function bootAutostart() {
   // the worker was running when an update was installed: bring it back once
   const resume = get("aipg_resume_worker") === "1";
   if (resume) set("aipg_resume_worker", "0");
+  if (lite()) return;
   if (!TAURI.core || !(resume || get("aipg_autostart") === "1") || !gridKey()) return;
   try { if (await invoke("worker_running")) return; } catch (e) { return; }
   show("worker"); // populates fields + lets the user watch progress

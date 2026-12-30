@@ -140,6 +140,12 @@ code{font-family:var(--mono);font-size:.9em;background:var(--code);
 
 /* 3 · Sidebar ============================================================= */
 
+/* Full and Lite, see mode.js */
+:root[data-mode="full"] [data-only="lite"],:root[data-mode="lite"] [data-only="full"]{display:none!important}
+/* Lite: the local model settings stand on their own instead of inside "Advanced steps" */
+:root[data-mode="lite"] #wadv{border:0;padding:0;background:none}
+:root[data-mode="lite"] #wadv .cards{grid-template-columns:minmax(0,1fr)}
+
 .side{
   width:184px;flex:0 0 184px;
   display:flex;flex-direction:column;gap:1px;
@@ -342,6 +348,8 @@ td.muted{font-family:var(--sans)}
 .vh + .field,.vh + .vbody > .field:first-child{border-top-color:var(--bd-strong)}
 
 /* theme choice: a small picture of each theme, its name, what it looks like */
+.modeopt{display:block}
+.modeopt + .modeopt{margin-top:4px}
 .themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--s3)}
 .themeopt{position:relative;display:flex;flex-direction:column;gap:var(--s2);padding:var(--s2);cursor:pointer;
   border:1px solid var(--bd);border-radius:var(--r);transition:border-color var(--ease)}

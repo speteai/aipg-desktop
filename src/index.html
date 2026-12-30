@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AIPG Desktop</title>
 <script src="theme.js"></script>
+<script src="mode.js"></script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="theme-peach.css">
 </head>
 <body>
   <nav class="side">
-    <div class="brand"><img src="aipg-logo.png" alt="" class="logo"><span>AIPG <small>Desktop</small></span></div>
+    <div class="brand"><img src="aipg-logo.png" alt="" class="logo"><span>AIPG <small data-only="full">Desktop</small><small data-only="lite">Lite</small></span></div>
     <button class="nav active" data-view="overview"><span class="ni"></span> Overview</button>
     <button class="nav" data-view="chat"><span class="ni"></span> Chat</button>
     <button class="nav" data-view="images"><span class="ni"></span> Images</button>
     <button class="nav" data-view="video"><span class="ni"></span> Video</button>
-    <button class="nav" data-view="worker"><span class="ni"></span> Run a worker<span id="navjob" class="navjob" title="Serving a grid job"></span></button>
+    <button class="nav" data-view="worker"><span class="ni"></span> <span data-only="full">Run a worker</span><span data-only="lite">Local models</span><span id="navjob" class="navjob" title="Serving a grid job"></span></button>
     <button class="nav" data-view="models"><span class="ni"></span> Models</button>
     <button class="nav" data-view="network"><span class="ni"></span> Network</button>
-    <button class="nav" data-view="earnings"><span class="ni"></span> Earnings</button>
+    <button class="nav" data-view="earnings" data-only="full"><span class="ni"></span> Earnings</button>
     <button class="nav" data-view="connect"><span class="ni"></span> Connect</button>
     <button class="nav" data-view="settings"><span class="ni"></span> Settings</button>
     <div class="spacer"></div>
@@ -56,25 +57,25 @@
           counts on its own, balances are not added together. The network grants a limited total per day, so late in
           a day the allowance can be used up. The credit can only be spent on the grid; it cannot be withdrawn.</p>
       </details>
-      <button id="ovwork" class="ovwork" style="display:none" title="Open “Run a worker”">
+      <button id="ovwork" class="ovwork" style="display:none" title="Open “Run a worker”" data-only="full">
         <span class="ovcells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span class="ovtext"><span id="ovwork-t" class="ovwork-t"></span><span id="ovwork-s" class="ovwork-s"></span></span>
       </button>
-      <div class="vh" style="margin-top:22px">
+      <div class="vh" style="margin-top:22px" data-only="full">
         <h2 class="sec" style="margin:0">Worker activity on this computer</h2>
         <span class="row" style="margin-left:auto">
           <button class="btn ghost usebtn" data-r="24h">24 hours</button>
           <button class="btn ghost usebtn" data-r="7d">7 days</button>
         </span>
       </div>
-      <div id="usechart" class="usechart"></div>
-      <div class="uselegend"><span><i class="k-on"></i>worker online</span><span><i class="k-busy"></i>serving grid jobs</span></div>
-      <p class="hint" id="usesum"></p>
-      <div class="vh" style="margin-top:22px">
+      <div id="usechart" class="usechart" data-only="full"></div>
+      <div class="uselegend" data-only="full"><span><i class="k-on"></i>worker online</span><span><i class="k-busy"></i>serving grid jobs</span></div>
+      <p class="hint" id="usesum" data-only="full"></p>
+      <div class="vh" style="margin-top:22px" data-only="full">
         <h2 class="sec" style="margin:0">Your workers</h2>
         <span id="wtools" class="row"></span>
       </div>
-      <div id="workers" class="cards"><p class="muted">—</p></div>
+      <div id="workers" class="cards" data-only="full"><p class="muted">—</p></div>
       <p class="stamp" id="stamp"></p>
       </div>
     </section>
@@ -238,15 +239,17 @@
 
     <!-- WORKER -->
     <section class="view" id="view-worker">
-      <header class="vh"><h1>Run a worker</h1><span id="wstatus" class="chip">idle</span></header>
+      <header class="vh"><h1><span data-only="full">Run a worker</span><span data-only="lite">Local models</span></h1><span id="wstatus" class="chip" data-only="full">idle</span></header>
       <div class="vbody">
-      <p class="muted">Earn on the grid from this machine — the app runs the official
+      <p class="muted" data-only="lite">Models that run on this computer, for the “Local” source in the chat: free and without the
+        grid. Set up Ollama once; after that the app starts it when it is needed.</p>
+      <p class="muted" data-only="full">Earn on the grid from this machine — the app runs the official
         worker and manages Ollama for you. No Docker needed.</p>
 
       <div id="hwpanel" class="hwpanel"><span class="muted">Checking hardware…</span></div>
-      <div id="hwfallback" class="banner" style="display:none"></div>
-      <div id="wunsupported" class="banner" style="display:none"></div>
-      <div id="wpayout" class="banner" style="display:none"></div>
+      <div id="hwfallback" class="banner" style="display:none" data-only="full"></div>
+      <div id="wunsupported" class="banner" style="display:none" data-only="full"></div>
+      <div id="wpayout" class="banner" style="display:none" data-only="full"></div>
 
       <details class="adv" id="mpick">
         <summary>Choose a model for this machine</summary>
@@ -255,14 +258,14 @@
         <div class="lmrow mpother">
           <span class="k">Other</span>
           <input id="mpother" type="text" placeholder="any Ollama tag, e.g. mistral:7b" autocomplete="off" spellcheck="false">
-          <button class="btn ghost" id="mpother-use">Use</button>
+          <button class="btn ghost" id="mpother-use" data-only="full">Use</button>
           <button class="btn" id="mpother-dl">Download</button>
         </div>
         <p class="hint">Any model from the Ollama library works — enter its tag exactly as listed there.
           <a href="#" id="mpother-lib">Browse the Ollama library →</a></p>
       </details>
 
-      <details class="adv" id="wsrv">
+      <details class="adv" id="wsrv" data-only="full">
         <summary>Model server: the app's Ollama, or one you already run <span class="muted" id="wsrv-now"></span></summary>
         <p class="hint">By default the app runs its own Ollama. If you already run LM Studio, KoboldCpp, vLLM, SGLang,
           LMDeploy or another server with an OpenAI-compatible API, the worker can use that instead, and no model
@@ -291,7 +294,7 @@
         <div class="row"><button class="btn primary" id="wsrv-save">Save</button></div>
       </details>
 
-      <details class="adv" id="wlim">
+      <details class="adv" id="wlim" data-only="full">
         <summary>Working hours and load <span class="muted" id="wlim-now"></span></summary>
         <div class="row" style="align-items:center">
           <label><input type="checkbox" id="wlim-on"> Only work</label>
@@ -327,7 +330,7 @@
         <div class="row"><button class="btn primary" id="wlim-save">Save</button></div>
       </details>
 
-      <details class="adv" id="wmedia">
+      <details class="adv" id="wmedia" data-only="full">
         <summary>Image and video worker, with your ComfyUI <span class="chip" id="wm-state">off</span> <span class="muted">experimental</span></summary>
         <p class="hint">Earns on image and video jobs with a ComfyUI you already run. The app does not install ComfyUI
           or model files: those are tens of gigabytes and partly need a Hugging Face login. It checks which of the
@@ -355,7 +358,7 @@
       </details>
 
       <!-- one-click -->
-      <div class="field" style="max-width:none">
+      <div class="field" style="max-width:none" data-only="full">
         <div class="row">
           <input id="wname2" type="text" placeholder="Worker name (as enrolled in Console)" autocomplete="off" spellcheck="false">
           <input id="wmodel2" type="text" placeholder="qwen3:8b" autocomplete="off" spellcheck="false" list="wmodels-list">
@@ -366,7 +369,7 @@
           Uses the API key from <b>Settings</b>. Stop your Docker worker first if it shares this name.</p>
       </div>
 
-      <div id="wsteps" class="steps">
+      <div id="wsteps" class="steps" data-only="full">
         <div class="step" data-step="ollama"><span class="dot"></span> Ollama</div>
         <div class="step" data-step="worker"><span class="dot"></span> Worker binary</div>
         <div class="step" data-step="model"><span class="dot"></span> Model</div>
@@ -374,17 +377,17 @@
       </div>
       <div id="wpbar" class="pbar" style="display:none"><span></span></div>
       <p class="statusline" id="wstatusline"></p>
-      <p class="jobline" id="wjob"></p>
-      <div class="row" style="margin-top:10px">
+      <p class="jobline" id="wjob" data-only="full"></p>
+      <div class="row" style="margin-top:10px" data-only="full">
         <button class="btn ghost" id="wcheck-btn">Check on the grid</button>
         <button class="btn ghost" id="wtest-btn" title="Sends one short question to your model through the grid and shows which worker answered. It is billed like any request: a fraction of a cent.">Send a test request</button>
       </div>
-      <p class="hint" id="wcheck"></p>
+      <p class="hint" id="wcheck" data-only="full"></p>
 
-      <details class="adv">
-        <summary>Advanced steps &amp; troubleshooting</summary>
+      <details class="adv" id="wadv">
+        <summary data-only="full">Advanced steps &amp; troubleshooting</summary>
       <!-- step 1: prerequisites -->
-      <h2 class="sec">1 · Prerequisites</h2>
+      <h2 class="sec" data-only="full">1 · Prerequisites</h2>
       <div class="cards">
         <div class="card">
           <h3>Ollama</h3>
@@ -415,7 +418,7 @@
           <label style="display:block;margin-top:8px"><input type="checkbox" id="ollama-own"> Use my own Ollama (port 11434) instead</label>
           <p class="hint" id="ollama-note"></p>
         </div>
-        <div class="card">
+        <div class="card" data-only="full">
           <h3>Worker binary</h3>
           <div id="worker-dl-state" class="chips"><span class="chip">checking…</span></div>
           <p class="hint">Official grid-inference-worker <code>v0.3.13</code>, SHA-256 verified on download. A newer pinned version is fetched automatically on the next start.</p>
@@ -425,7 +428,7 @@
       </div>
 
       <!-- step 2: model -->
-      <h2 class="sec">2 · Model</h2>
+      <h2 class="sec"><span data-only="full">2 · Model</span><span data-only="lite">Models</span></h2>
       <div class="field" style="max-width:none">
         <div class="row">
           <input id="wmodel" type="text" placeholder="qwen3:8b" autocomplete="off" spellcheck="false" list="wmodels-list">
@@ -444,14 +447,14 @@
           <span id="models-free" class="hint"></span>
         </div>
         <p class="hint">Where downloaded models are stored. Models are large — pick a drive with space.
-          Changing it restarts Ollama and can move your existing models along (stop the worker first).</p>
+          Changing it restarts Ollama and can move your existing models along<span data-only="full"> (stop the worker first)</span>.</p>
         <h3 class="sub">Installed models</h3>
         <div id="local-models"><p class="muted">—</p></div>
       </div>
 
       <!-- step 3: run -->
-      <h2 class="sec">3 · Run</h2>
-      <div class="field" style="max-width:none">
+      <h2 class="sec" data-only="full">3 · Run</h2>
+      <div class="field" style="max-width:none" data-only="full">
         <div class="row">
           <input id="wname" type="text" placeholder="Worker name (as enrolled in Console)" autocomplete="off" spellcheck="false">
         </div>
@@ -464,12 +467,12 @@
       </div>
       </details>
 
-      <div class="vh" style="margin-top:22px">
+      <div class="vh" style="margin-top:22px" data-only="full">
         <h2 class="sec" style="margin:0">Log</h2>
         <button class="btn ghost" id="btn-copylog">Copy</button>
         <button class="btn ghost" id="btn-clearlog">Clear</button>
       </div>
-      <pre id="wlog" class="log">—</pre>
+      <pre id="wlog" class="log" data-only="full">—</pre>
       </div>
     </section>
 
@@ -669,7 +672,7 @@
         </div>
         <p class="hint">Opens the AIPG Console in your browser, where you approve this app; there is no key to copy.
           Enough for chat, images, your credit and the connector. The app stays signed in for up to 180 days
-          (30 days without use). Running a worker needs an API key.</p>
+          (30 days without use).<span data-only="full"> Running a worker needs an API key.</span></p>
       </div>
       <div class="field">
         <label>Grid API key</label>
@@ -681,26 +684,36 @@
         <p class="hint">Stored locally in this app only, sent only to api.aipowergrid.io.
           <a href="#" id="key-help">No key yet? Show me how to get one →</a></p>
       </div>
+      <div class="field" id="field-mode">
+        <label id="mode-label">Full or Lite</label>
+        <div role="radiogroup" aria-labelledby="mode-label">
+          <label class="modeopt"><input type="radio" name="mode" value="full"> Full: everything, including running a worker</label>
+          <label class="modeopt"><input type="radio" name="mode" value="lite"> Lite: only what you need to use the grid</label>
+        </div>
+        <p class="hint">Lite leaves out what is only there for running a worker: “Run a worker”, “Earnings”, the worker
+          lists in Overview, worker alerts and the automatic start. Chat, images, video, models on this computer and
+          the connector stay. Nothing is deleted, and you can switch back at any time.</p>
+      </div>
       <div class="field" id="field-theme">
         <label id="themes-label">Theme</label>
         <div id="themes" class="themes" role="radiogroup" aria-labelledby="themes-label"></div>
       </div>
-      <div class="field">
+      <div class="field" data-only="full">
         <label><input type="checkbox" id="alerts"> Offline alerts (native notifications while the app is open)</label>
         <p class="hint">Notifies you when a worker goes offline, enters maintenance, or recovers. Checks every 2 minutes.</p>
       </div>
-      <div class="field" id="field-autostart">
+      <div class="field" id="field-autostart" data-only="full">
         <label><input type="checkbox" id="autostart"> Start the worker automatically when the app opens</label>
         <p class="hint">Starts Ollama and the last configured worker as soon as the app launches (needs an API key).
           A worker that crashes is restarted automatically, up to 3 times in 10 minutes.</p>
       </div>
       <div class="field" id="field-loginstart">
         <label><input type="checkbox" id="loginstart"> Launch AIPG Desktop when I sign in to this computer</label>
-        <p class="hint">Starts minimized in the tray. Combine with the option above to keep earning after a reboot.</p>
+        <p class="hint">Starts minimized in the tray.<span data-only="full"> Combine with the option above to keep earning after a reboot.</span></p>
       </div>
       <div class="field" id="field-closetray">
         <label><input type="checkbox" id="closetray"> Minimize to tray when the window is closed</label>
-        <p class="hint">Closing the window then keeps the app (and a running worker) alive in the background.
+        <p class="hint">Closing the window then keeps the app<span data-only="full"> (and a running worker)</span> alive in the background.
           Quit completely via right-click on the tray icon → “Quit”.</p>
       </div>
       <div class="field" id="field-protect">
@@ -757,7 +770,7 @@
           <a href="#" data-ext="https://brave.com/search/api/">Brave Search</a> works too. The key stays on this computer and is sent only to that
           service.</p>
       </div>
-      <div class="field">
+      <div class="field" data-only="full">
         <label>ntfy topic (optional — push to your phone too)</label>
         <div class="row">
           <input id="ntfy" type="text" placeholder="aipg-… (a long random string)" autocomplete="off" spellcheck="false">
@@ -783,7 +796,7 @@
         <button class="btn primary" id="wc-signin">Sign in with your browser</button>
         <p class="hint">The quickest way: approve this app in the AIPG Console, nothing to copy.</p>
       </div>
-      <p class="muted wcor">Or use an API key. You need one to run a worker:</p>
+      <p class="muted wcor">Or use an API key<span data-only="full">. You need one to run a worker</span>:</p>
       <ol class="wcsteps">
         <li><b>Open the AIPG Console</b> and sign in, or create an account there.
           <div class="row"><button class="btn" id="wc-open" data-ext="https://console.aipowergrid.io/dashboard/api-key">Open the key page →</button></div></li>
